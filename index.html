@@ -1,0 +1,1591 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>💦 雙人水槍乘法大對決 💦</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@700;900&family=Fredoka+One&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none; /* 防止大螢幕多點觸控時觸發縮放或捲動 */
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Noto Sans TC', sans-serif;
+            background: #0284c7;
+        }
+        .num-font {
+            font-family: 'Fredoka One', 'Noto Sans TC', sans-serif;
+        }
+        /* 卡通按鈕立體感 */
+        .btn-cartoon {
+            transition: transform 0.1s, box-shadow 0.1s;
+            box-shadow: 0 6px 0 rgba(0, 0, 0, 0.25);
+        }
+        .btn-cartoon:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+        }
+        /* 選項按鈕選中狀態 */
+        .option-btn.active {
+            background-color: #f59e0b;
+            color: white;
+            border-color: #b45309;
+            transform: scale(1.05);
+        }
+        /* 浮動動畫 */
+        @keyframes floatSlow {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-8px); }
+        }
+        .animate-float {
+            animation: floatSlow 3s ease-in-out infinite;
+        }
+        /* 看板彈跳 */
+        @keyframes popIn {
+            0% { transform: scale(0.5); opacity: 0; }
+            70% { transform: scale(1.1); }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .pop-in {
+            animation: popIn 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+    </style>
+</head>
+<body class="relative w-full h-full">
+
+    <!-- 遊戲主畫布 -->
+    <canvas id="gameCanvas" class="block w-full h-full"></canvas>
+
+    <!-- 頂部 HUD 資訊列 (遊戲中顯示) -->
+    <div id="gameHUD" class="hidden absolute top-0 left-0 w-full pointer-events-none z-10 px-3 pt-2 sm:px-6 sm:pt-3 flex justify-between items-start">
+        
+        <!-- 左側玩家 1 (藍隊) 狀態面板 -->
+        <div class="flex flex-col items-start bg-sky-600/90 backdrop-blur-sm border-4 border-white rounded-2xl px-4 py-2 shadow-xl text-white min-w-[170px] sm:min-w-[240px]">
+            <div class="flex items-center justify-between w-full gap-2">
+                <span class="text-base sm:text-xl font-black tracking-wide flex items-center gap-1">
+                    🔵 藍隊水槍
+                </span>
+                <span id="p1Combo" class="hidden bg-yellow-400 text-sky-900 text-xs sm:text-sm font-black px-2 py-0.5 rounded-full animate-bounce">
+                    2連勝!
+                </span>
+            </div>
+            <div class="flex items-baseline justify-between w-full mt-1">
+                <span class="text-xs sm:text-sm text-sky-100">分數</span>
+                <span id="p1Score" class="num-font text-3xl sm:text-5xl font-black text-yellow-300 drop-shadow">0</span>
+            </div>
+            <!-- 玩家 1 算式進度顯示 -->
+            <div id="p1FormulaBox" class="mt-1.5 w-full bg-sky-900/70 rounded-xl py-1 px-2 text-center border-2 border-sky-300">
+                <span id="p1Formula" class="num-font text-xl sm:text-3xl font-black text-white tracking-wider">? × ? = ?</span>
+            </div>
+        </div>
+
+        <!-- 中央目標積數看板與計時器 -->
+        <div class="flex flex-col items-center mx-2">
+            <!-- 倒數計時器 & 控制鈕 -->
+            <div class="flex items-center gap-2 mb-1 pointer-events-auto">
+                <div class="bg-slate-800/90 border-2 border-white text-white px-4 py-1 rounded-full flex items-center gap-2 shadow-lg">
+                    <span class="text-sm sm:text-base">⏱️</span>
+                    <span id="timerDisplay" class="num-font text-xl sm:text-2xl font-black text-amber-400">60</span>
+                </div>
+                <button id="soundToggleBtn" class="bg-white/90 hover:bg-white text-slate-800 p-2 rounded-full shadow-lg border-2 border-slate-300 text-sm sm:text-base" title="音效開關">
+                    🔊
+                </button>
+                <button id="quitBtn" class="bg-rose-500 hover:bg-rose-600 text-white px-3 py-1 rounded-full shadow-lg border-2 border-white text-xs sm:text-sm font-bold">
+                    結束
+                </button>
+            </div>
+
+            <!-- 共同目標積數看板 (搶答模式顯示) -->
+            <div id="sharedTargetBoard" class="bg-gradient-to-b from-amber-300 to-amber-500 border-4 border-white rounded-3xl px-5 py-2 sm:px-8 sm:py-3 shadow-2xl text-center transform transition-transform">
+                <div class="text-xs sm:text-base font-black text-amber-950 bg-white/70 rounded-full px-3 py-0.5 mb-0.5">
+                    🎯 射擊兩個相乘等於目標的數字！
+                </div>
+                <div class="flex items-center justify-center gap-2">
+                    <span class="text-lg sm:text-2xl font-black text-amber-950">目標積數</span>
+                    <span id="sharedTargetNum" class="num-font text-5xl sm:text-7xl font-black text-rose-600 drop-shadow-[0_3px_0_rgba(255,255,255,0.9)]">24</span>
+                </div>
+            </div>
+
+            <!-- 各自獨立目標模式提示 (獨立模式顯示) -->
+            <div id="indieModeBadge" class="hidden bg-purple-600/95 border-4 border-white rounded-2xl px-4 py-1.5 shadow-xl text-white text-center">
+                <div class="text-xs sm:text-sm font-bold text-purple-200">⚡ 各自獨立出題模式</div>
+                <div class="text-sm sm:text-lg font-black">看自己隊伍的目標數字射擊！</div>
+            </div>
+        </div>
+
+        <!-- 右側玩家 2 (紅隊) 狀態面板 -->
+        <div class="flex flex-col items-end bg-rose-600/90 backdrop-blur-sm border-4 border-white rounded-2xl px-4 py-2 shadow-xl text-white min-w-[170px] sm:min-w-[240px]">
+            <div class="flex items-center justify-between w-full gap-2">
+                <span id="p2Combo" class="hidden bg-yellow-400 text-rose-950 text-xs sm:text-sm font-black px-2 py-0.5 rounded-full animate-bounce">
+                    2連勝!
+                </span>
+                <span class="text-base sm:text-xl font-black tracking-wide flex items-center gap-1 ml-auto">
+                    紅隊水槍 🔴
+                </span>
+            </div>
+            <div class="flex items-baseline justify-between w-full mt-1">
+                <span id="p2Score" class="num-font text-3xl sm:text-5xl font-black text-yellow-300 drop-shadow">0</span>
+                <span class="text-xs sm:text-sm text-rose-100">分數</span>
+            </div>
+            <!-- 玩家 2 算式進度顯示 -->
+            <div id="p2FormulaBox" class="mt-1.5 w-full bg-rose-950/70 rounded-xl py-1 px-2 text-center border-2 border-rose-300">
+                <span id="p2Formula" class="num-font text-xl sm:text-3xl font-black text-white tracking-wider">? × ? = ?</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 獨立模式專用：左右各自目標數字懸浮牌 -->
+    <div id="indieTargetsOverlay" class="hidden absolute top-32 sm:top-36 left-0 w-full pointer-events-none z-10 flex justify-between px-6 sm:px-16">
+        <div class="bg-amber-400 border-4 border-white rounded-2xl px-4 py-2 shadow-xl text-center">
+            <div class="text-xs sm:text-sm font-black text-sky-950">🔵 藍隊目標</div>
+            <div id="p1IndieTarget" class="num-font text-4xl sm:text-6xl font-black text-sky-700 drop-shadow">18</div>
+        </div>
+        <div class="bg-amber-400 border-4 border-white rounded-2xl px-4 py-2 shadow-xl text-center">
+            <div class="text-xs sm:text-sm font-black text-rose-950">🔴 紅隊目標</div>
+            <div id="p2IndieTarget" class="num-font text-4xl sm:text-6xl font-black text-rose-700 drop-shadow">36</div>
+        </div>
+    </div>
+
+    <!-- 底部操作提示條 (遊戲中顯示) -->
+    <div id="bottomHint" class="hidden absolute bottom-2 left-0 w-full pointer-events-none z-10 flex justify-between px-4 sm:px-10 text-white/90 text-xs sm:text-sm font-bold drop-shadow">
+        <div class="bg-sky-900/60 px-3 py-1 rounded-full backdrop-blur-xs">
+            👆 點擊左側靶子 或 ⌨️ [A][D]移動 / [W]射擊
+        </div>
+        <div class="bg-rose-900/60 px-3 py-1 rounded-full backdrop-blur-xs">
+            👆 點擊右側靶子 或 ⌨️ [←][→]移動 / [↑]射擊
+        </div>
+    </div>
+
+    <!-- ==================== 開始畫面 (Start Screen) ==================== -->
+    <div id="startScreen" class="absolute inset-0 z-20 flex items-center justify-center bg-sky-900/45 backdrop-blur-xs p-3 sm:p-6">
+        <div class="bg-gradient-to-b from-sky-50 to-amber-50 border-8 border-white rounded-3xl max-w-4xl w-full p-5 sm:p-8 shadow-2xl flex flex-col items-center text-center max-h-[96vh] overflow-y-auto">
+            
+            <!-- 標題 -->
+            <div class="animate-float mb-2">
+                <span class="inline-block bg-amber-400 text-amber-950 font-black text-xs sm:text-sm px-4 py-1 rounded-full border-2 border-amber-600 mb-2 shadow">
+                    🏖️ 教室大螢幕互動 · 雙人觸控 & 鍵盤對戰
+                </span>
+                <h1 class="text-3xl sm:text-5xl md:text-6xl font-black text-sky-600 drop-shadow-[0_4px_0_#bae6fd] tracking-tight">
+                    💦 雙人水槍乘法大對決 💦
+                </h1>
+            </div>
+
+            <!-- 玩法圖解說明 -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 w-full my-3 text-left">
+                <div class="bg-white border-4 border-sky-200 rounded-2xl p-3 shadow-sm flex items-center gap-3">
+                    <div class="text-3xl sm:text-4xl bg-amber-100 p-2.5 rounded-xl">🎯</div>
+                    <div>
+                        <div class="font-black text-sky-900 text-sm sm:text-base">1. 看目標積數</div>
+                        <div class="text-xs sm:text-sm text-slate-600 font-bold">例如看板出現 <span class="text-rose-600 font-black">24</span></div>
+                    </div>
+                </div>
+                <div class="bg-white border-4 border-sky-200 rounded-2xl p-3 shadow-sm flex items-center gap-3">
+                    <div class="text-3xl sm:text-4xl bg-sky-100 p-2.5 rounded-xl">🔫</div>
+                    <div>
+                        <div class="font-black text-sky-900 text-sm sm:text-base">2. 連續射擊兩數</div>
+                        <div class="text-xs sm:text-sm text-slate-600 font-bold">先射 <span class="text-sky-600 font-black">4</span> 再射 <span class="text-sky-600 font-black">6</span> (4×6=24)</div>
+                    </div>
+                </div>
+                <div class="bg-white border-4 border-sky-200 rounded-2xl p-3 shadow-sm flex items-center gap-3">
+                    <div class="text-3xl sm:text-4xl bg-rose-100 p-2.5 rounded-xl">🏆</div>
+                    <div>
+                        <div class="font-black text-sky-900 text-sm sm:text-base">3. 搶答得分奪冠</div>
+                        <div class="text-xs sm:text-sm text-slate-600 font-bold">支援雙人同時點擊大螢幕！</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 設定區 -->
+            <div class="w-full bg-white/90 border-4 border-amber-200 rounded-2xl p-4 my-2 space-y-3">
+                <!-- 對戰模式選擇 -->
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <span class="font-black text-slate-700 text-sm sm:text-base text-left">⚔️ 對戰模式：</span>
+                    <div class="grid grid-cols-2 gap-2 flex-1 max-w-xl" id="modeOptions">
+                        <button type="button" data-mode="shared" class="option-btn active border-2 border-slate-300 bg-slate-100 text-slate-700 font-black py-2 px-3 rounded-xl text-xs sm:text-sm transition">
+                            🔥 共同目標搶答 (刺激!)
+                        </button>
+                        <button type="button" data-mode="independent" class="option-btn border-2 border-slate-300 bg-slate-100 text-slate-700 font-black py-2 px-3 rounded-xl text-xs sm:text-sm transition">
+                            ⚡ 各自獨立出題 (不干擾)
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 乘法範圍選擇 -->
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <span class="font-black text-slate-700 text-sm sm:text-base text-left">🔢 乘法範圍：</span>
+                    <div class="grid grid-cols-3 gap-2 flex-1 max-w-xl" id="rangeOptions">
+                        <button type="button" data-range="2-5" class="option-btn border-2 border-slate-300 bg-slate-100 text-slate-700 font-black py-2 px-2 rounded-xl text-xs sm:text-sm transition">
+                            基礎 2 ~ 5
+                        </button>
+                        <button type="button" data-range="6-9" class="option-btn border-2 border-slate-300 bg-slate-100 text-slate-700 font-black py-2 px-2 rounded-xl text-xs sm:text-sm transition">
+                            進階 6 ~ 9
+                        </button>
+                        <button type="button" data-range="2-9" class="option-btn active border-2 border-slate-300 bg-slate-100 text-slate-700 font-black py-2 px-2 rounded-xl text-xs sm:text-sm transition">
+                            全部 2 ~ 9
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 回合時間選擇 -->
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <span class="font-black text-slate-700 text-sm sm:text-base text-left">⏱️ 對戰時間：</span>
+                    <div class="grid grid-cols-3 gap-2 flex-1 max-w-xl" id="timeOptions">
+                        <button type="button" data-time="60" class="option-btn active border-2 border-slate-300 bg-slate-100 text-slate-700 font-black py-2 px-2 rounded-xl text-xs sm:text-sm transition">
+                            60 秒
+                        </button>
+                        <button type="button" data-time="90" class="option-btn border-2 border-slate-300 bg-slate-100 text-slate-700 font-black py-2 px-2 rounded-xl text-xs sm:text-sm transition">
+                            90 秒
+                        </button>
+                        <button type="button" data-time="120" class="option-btn border-2 border-slate-300 bg-slate-100 text-slate-700 font-black py-2 px-2 rounded-xl text-xs sm:text-sm transition">
+                            120 秒
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 開始按鈕 -->
+            <button id="startGameBtn" class="btn-cartoon mt-3 bg-gradient-to-r from-emerald-400 to-teal-500 hover:from-emerald-500 hover:to-teal-600 text-white font-black text-2xl sm:text-3xl px-10 py-4 rounded-full border-4 border-white tracking-wider cursor-pointer">
+                🚀 開始水槍對戰！
+            </button>
+        </div>
+    </div>
+
+    <!-- ==================== 結算畫面 (Game Over Screen) ==================== -->
+    <div id="endScreen" class="hidden absolute inset-0 z-30 flex items-center justify-center bg-slate-900/65 backdrop-blur-sm p-4">
+        <div class="pop-in bg-gradient-to-b from-amber-50 to-sky-50 border-8 border-white rounded-3xl max-w-3xl w-full p-6 sm:p-8 shadow-2xl text-center">
+            
+            <div class="text-5xl sm:text-6xl mb-2">🏆</div>
+            <h2 id="winnerTitle" class="text-3xl sm:text-5xl font-black text-amber-600 drop-shadow mb-1">
+                藍隊水槍王獲勝！
+            </h2>
+            <p id="winnerSubtitle" class="text-slate-600 font-bold text-sm sm:text-lg mb-5">
+                太神準了！簡直是九九乘法神射手！
+            </p>
+
+            <!-- 雙方成績對比卡片 -->
+            <div class="grid grid-cols-2 gap-4 sm:gap-6 mb-6">
+                <!-- 藍隊成績 -->
+                <div id="p1ResultCard" class="bg-sky-100 border-4 border-sky-400 rounded-2xl p-4 shadow-md">
+                    <div class="text-lg sm:text-2xl font-black text-sky-800 mb-2">🔵 藍隊水槍</div>
+                    <div class="num-font text-4xl sm:text-6xl font-black text-sky-600 my-1" id="endP1Score">0</div>
+                    <div class="text-xs sm:text-sm font-bold text-sky-700 mb-3">總得分</div>
+                    <div class="bg-white/80 rounded-xl p-2 space-y-1 text-xs sm:text-base font-bold text-slate-700">
+                        <div>答對題數：<span id="endP1Correct" class="text-emerald-600 font-black">0</span> 題</div>
+                        <div>射擊準確率：<span id="endP1Acc" class="text-sky-600 font-black">0%</span></div>
+                    </div>
+                </div>
+
+                <!-- 紅隊成績 -->
+                <div id="p2ResultCard" class="bg-rose-100 border-4 border-rose-400 rounded-2xl p-4 shadow-md">
+                    <div class="text-lg sm:text-2xl font-black text-rose-800 mb-2">🔴 紅隊水槍</div>
+                    <div class="num-font text-4xl sm:text-6xl font-black text-rose-600 my-1" id="endP2Score">0</div>
+                    <div class="text-xs sm:text-sm font-bold text-rose-700 mb-3">總得分</div>
+                    <div class="bg-white/80 rounded-xl p-2 space-y-1 text-xs sm:text-base font-bold text-slate-700">
+                        <div>答對題數：<span id="endP2Correct" class="text-emerald-600 font-black">0</span> 題</div>
+                        <div>射擊準確率：<span id="endP2Acc" class="text-rose-600 font-black">0%</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 操作按鈕 -->
+            <div class="flex flex-wrap justify-center gap-4">
+                <button id="playAgainBtn" class="btn-cartoon bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-white font-black text-xl sm:text-2xl px-8 py-3.5 rounded-full border-4 border-white cursor-pointer">
+                    🔄 再玩一局
+                </button>
+                <button id="backToMenuBtn" class="btn-cartoon bg-slate-500 hover:bg-slate-600 text-white font-black text-lg sm:text-xl px-6 py-3.5 rounded-full border-4 border-white cursor-pointer">
+                    ⚙️ 更改設定
+                </button>
+            </div>
+        </div>
+    </div>
+
+<script>
+/**
+ * ============================================================================
+ * 雙人水槍乘法大對決 (Water Gun Multiplication Battle)
+ * 專為教室互動大螢幕、雙人觸控螢幕與雙人鍵盤設計
+ * ============================================================================
+ */
+
+// ==================== 1. Web Audio API 音效合成系統 ====================
+class SoundEngine {
+    constructor() {
+        this.ctx = null;
+        this.enabled = true;
+    }
+
+    init() {
+        if (!this.ctx) {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            this.ctx = new AudioContext();
+        }
+        if (this.ctx.state === 'suspended') {
+            this.ctx.resume();
+        }
+    }
+
+    // 發射水柱音效 (清脆高壓水聲)
+    playShoot() {
+        if (!this.enabled) return;
+        this.init();
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(1180, now + 0.08);
+        osc.frequency.exponentialRampToValueAtTime(300, now + 0.16);
+
+        gain.gain.setValueAtTime(0.25, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.16);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.17);
+    }
+
+    // 擊中第一個數字音效 (清脆水滴叮咚)
+    playHitFirst() {
+        if (!this.enabled) return;
+        this.init();
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(660, now);
+        osc.frequency.setValueAtTime(880, now + 0.06);
+
+        gain.gain.setValueAtTime(0.3, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.22);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.23);
+    }
+
+    // 答對得分音效 (陽光勝利和弦)
+    playCorrect() {
+        if (!this.enabled) return;
+        this.init();
+        const now = this.ctx.currentTime;
+        const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
+        notes.forEach((freq, idx) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            const startTime = now + idx * 0.06;
+            osc.frequency.setValueAtTime(freq, startTime);
+
+            gain.gain.setValueAtTime(0.28, startTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, startTime + 0.35);
+
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(startTime);
+            osc.stop(startTime + 0.36);
+        });
+    }
+
+    // 答錯音效 (噗通低音滑落)
+    playWrong() {
+        if (!this.enabled) return;
+        this.init();
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(240, now);
+        osc.frequency.linearRampToValueAtTime(110, now + 0.32);
+
+        gain.gain.setValueAtTime(0.22, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.33);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.34);
+    }
+
+    // 遊戲結束哨音
+    playWhistle() {
+        if (!this.enabled) return;
+        this.init();
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1400, now);
+        osc.frequency.setValueAtTime(1650, now + 0.15);
+        osc.frequency.setValueAtTime(1400, now + 0.3);
+
+        gain.gain.setValueAtTime(0.25, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.6);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.62);
+    }
+}
+
+const sound = new SoundEngine();
+
+// ==================== 2. 遊戲全域設定與狀態 ====================
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+let width = window.innerWidth;
+let height = window.innerHeight;
+
+// 遊戲設定參數
+const config = {
+    mode: 'shared',       // 'shared' (共同搶答) | 'independent' (各自獨立)
+    range: '2-9',         // '2-5' | '6-9' | '2-9'
+    duration: 60          // 60 | 90 | 120 秒
+};
+
+// 遊戲執行狀態
+const gameState = {
+    isPlaying: false,
+    timeLeft: 60,
+    timerInterval: null,
+    sharedTarget: 24,
+    waveOffset: 0,
+    sunAngle: 0,
+    clouds: [],
+    particles: [],      // 水花與慶祝粒子
+    waterStreams: [],   // 高壓水柱特效
+    floatingTexts: []   // 飄浮得分/算式提示文字
+};
+
+// 兩位玩家狀態物件
+function createPlayerState(id, side) {
+    return {
+        id,
+        side, // 'left' | 'right'
+        score: 0,
+        combo: 0,
+        correctCount: 0,
+        totalAttempts: 0,
+        targetProduct: 24,
+        selectedFirstTarget: null, // 儲存第一個擊中的目標物件
+        cooldownUntil: 0,          // 答錯冷卻結束時間戳
+        gunX: 0,
+        gunY: 0,
+        gunAngle: -Math.PI / 2,
+        gunRecoil: 0,
+        aimIndex: 0,               // 鍵盤準星目前鎖定的靶子索引
+        targets: []                // 該玩家場上的漂浮靶子陣列
+    };
+}
+
+let p1 = createPlayerState(1, 'left');
+let p2 = createPlayerState(2, 'right');
+
+// 鍵盤按鍵狀態
+const keysPressed = {};
+
+// ==================== 3. 乘法題庫與目標靶生成器 ====================
+function getFactorRange() {
+    if (config.range === '2-5') return [2, 3, 4, 5];
+    if (config.range === '6-9') return [6, 7, 8, 9];
+    return [2, 3, 4, 5, 6, 7, 8, 9];
+}
+
+// 產生一個新的目標積數 (確保有對應因數)
+function generateNewProduct(excludeProduct = null) {
+    const factors = getFactorRange();
+    let product = 24;
+    let tries = 0;
+    do {
+        const a = factors[Math.floor(Math.random() * factors.length)];
+        const b = factors[Math.floor(Math.random() * factors.length)];
+        product = a * b;
+        tries++;
+    } while (product === excludeProduct && tries < 15);
+    return product;
+}
+
+// 找出某個積數在 1~9 之間所有合法的因數對
+function getValidFactorPairs(product) {
+    const pairs = [];
+    for (let a = 1; a <= 9; a++) {
+        if (product % a === 0) {
+            const b = product / a;
+            if (b >= 1 && b <= 9) {
+                pairs.push([a, b]);
+            }
+        }
+    }
+    return pairs;
+}
+
+// 為指定玩家生成場上 7 個漂浮目標靶 (確保包含至少一組正確因數)
+const TARGET_TYPES = ['balloon', 'duck', 'ring', 'beachball'];
+const BALLOON_COLORS = ['#38bdf8', '#fb7185', '#facc15', '#4ade80', '#c084fc', '#fb923c'];
+
+function spawnTargetsForPlayer(player, targetProduct) {
+    player.targetProduct = targetProduct;
+    player.selectedFirstTarget = null;
+
+    const pairs = getValidFactorPairs(targetProduct);
+    // 優先選擇符合目前設定範圍的因數對
+    const rangeFactors = getFactorRange();
+    let chosenPair = pairs[Math.floor(Math.random() * pairs.length)];
+    const preferredPairs = pairs.filter(([a, b]) => rangeFactors.includes(a) && rangeFactors.includes(b));
+    if (preferredPairs.length > 0) {
+        chosenPair = preferredPairs[Math.floor(Math.random() * preferredPairs.length)];
+    }
+
+    // 準備 7 個數字：包含正確的兩個因數，其餘為干擾數字 (1~9)
+    const nums = [chosenPair[0], chosenPair[1]];
+    while (nums.length < 7) {
+        const randNum = Math.floor(Math.random() * 9) + 1;
+        // 避免同一個數字出現超過 2 次，維持畫面豐富度
+        const count = nums.filter(n => n === randNum).length;
+        if (count < 2) {
+            nums.push(randNum);
+        }
+    }
+
+    // 洗牌數字順序
+    for (let i = nums.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [nums[i], nums[j]] = [nums[j], nums[i]];
+    }
+
+    // 計算該玩家半場的活動邊界
+    const halfW = width / 2;
+    const marginX = Math.max(55, halfW * 0.13);
+    const minX = player.side === 'left' ? marginX : halfW + marginX;
+    const maxX = player.side === 'left' ? halfW - marginX : width - marginX;
+    const minY = Math.max(175, height * 0.25);
+    const maxY = height - Math.max(150, height * 0.23);
+
+    const newTargets = [];
+    const baseRadius = Math.max(32, Math.min(48, Math.min(halfW, height) * 0.085));
+
+    nums.forEach((num, index) => {
+        let x, y, validPos;
+        let attempts = 0;
+        do {
+            validPos = true;
+            x = minX + Math.random() * (maxX - minX);
+            y = minY + Math.random() * (maxY - minY);
+            for (const existing of newTargets) {
+                const dist = Math.hypot(x - existing.x, y - existing.y);
+                if (dist < baseRadius * 2.25) {
+                    validPos = false;
+                    break;
+                }
+            }
+            attempts++;
+        } while (!validPos && attempts < 60);
+
+        const speed = 0.45 + Math.random() * 0.55;
+        const angle = Math.random() * Math.PI * 2;
+
+        newTargets.push({
+            id: `${player.id}-${Date.now()}-${index}`,
+            num: num,
+            x: x,
+            y: y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            radius: baseRadius,
+            type: TARGET_TYPES[index % TARGET_TYPES.length],
+            color: BALLOON_COLORS[index % BALLOON_COLORS.length],
+            bobOffset: Math.random() * Math.PI * 2,
+            selected: false,
+            shakeUntil: 0,
+            scale: 0.1 // 出現時的彈出動畫
+        });
+    });
+
+    player.targets = newTargets;
+    player.aimIndex = 0;
+    updatePlayerFormulaUI(player);
+}
+
+// ==================== 4. UI 更新輔助函式 ====================
+function updatePlayerFormulaUI(player) {
+    const formulaEl = document.getElementById(player.id === 1 ? 'p1Formula' : 'p2Formula');
+    const comboEl = document.getElementById(player.id === 1 ? 'p1Combo' : 'p2Combo');
+    const scoreEl = document.getElementById(player.id === 1 ? 'p1Score' : 'p2Score');
+
+    scoreEl.textContent = player.score;
+
+    if (player.combo >= 2) {
+        comboEl.textContent = `🔥 ${player.combo}連勝!`;
+        comboEl.classList.remove('hidden');
+    } else {
+        comboEl.classList.add('hidden');
+    }
+
+    if (player.selectedFirstTarget) {
+        formulaEl.innerHTML = `<span class="text-yellow-300">${player.selectedFirstTarget.num}</span> × <span class="animate-pulse">?</span> = ${player.targetProduct}`;
+    } else {
+        formulaEl.textContent = `? × ? = ${player.targetProduct}`;
+    }
+}
+
+function updateSharedTargetUI() {
+    const numEl = document.getElementById('sharedTargetNum');
+    numEl.textContent = gameState.sharedTarget;
+    const board = document.getElementById('sharedTargetBoard');
+    board.classList.remove('pop-in');
+    void board.offsetWidth; // 觸發重繪
+    board.classList.add('pop-in');
+}
+
+function updateIndieTargetsUI() {
+    document.getElementById('p1IndieTarget').textContent = p1.targetProduct;
+    document.getElementById('p2IndieTarget').textContent = p2.targetProduct;
+}
+
+// ==================== 5. 射擊與判定核心邏輯 ====================
+function fireWaterGun(player, targetX, targetY) {
+    if (!gameState.isPlaying) return;
+    const now = performance.now();
+
+    // 計算水槍旋轉角度與後座力
+    player.gunAngle = Math.atan2(targetY - player.gunY, targetX - player.gunX);
+    player.gunRecoil = 18;
+    sound.playShoot();
+
+    // 產生高壓水柱特效
+    gameState.waterStreams.push({
+        startX: player.gunX + Math.cos(player.gunAngle) * 55,
+        startY: player.gunY + Math.sin(player.gunAngle) * 55,
+        endX: targetX,
+        endY: targetY,
+        color: player.id === 1 ? '#38bdf8' : '#fb7185',
+        coreColor: '#ffffff',
+        alpha: 1.0,
+        width: 18
+    });
+
+    // 產生水花濺射粒子
+    spawnSplashParticles(targetX, targetY, player.id === 1 ? '#7dd3fc' : '#fda4af', 14);
+
+    // 若玩家正在答錯冷卻中，水柱可射出但無法判定擊中
+    if (now < player.cooldownUntil) {
+        spawnFloatingText(targetX, targetY - 20, '冷卻中...', '#fef08a', 22);
+        return;
+    }
+
+    // 檢查是否擊中該玩家半場的某個目標靶 (從上層往底層檢測)
+    let hitTarget = null;
+    for (let i = player.targets.length - 1; i >= 0; i--) {
+        const t = player.targets[i];
+        const dist = Math.hypot(targetX - t.x, targetY - t.y);
+        if (dist <= t.radius * 1.18) { // 稍微放寬觸控判定半徑，提升大螢幕手感
+            hitTarget = t;
+            break;
+        }
+    }
+
+    if (!hitTarget) return;
+
+    // --- 情況 A：尚未選擇第一個數字 ---
+    if (!player.selectedFirstTarget) {
+        hitTarget.selected = true;
+        player.selectedFirstTarget = hitTarget;
+        sound.playHitFirst();
+        spawnSplashParticles(hitTarget.x, hitTarget.y, '#fde047', 16);
+        spawnFloatingText(hitTarget.x, hitTarget.y - 35, `${hitTarget.num} × ?`, '#fef08a', 32);
+        updatePlayerFormulaUI(player);
+        return;
+    }
+
+    // --- 情況 B：重複點擊已經選中的第一個數字 -> 取消選取 ---
+    if (player.selectedFirstTarget.id === hitTarget.id) {
+        hitTarget.selected = false;
+        player.selectedFirstTarget = null;
+        spawnFloatingText(hitTarget.x, hitTarget.y - 30, '取消重選', '#e2e8f0', 22);
+        updatePlayerFormulaUI(player);
+        return;
+    }
+
+    // --- 情況 C：射擊第二個數字，進行乘法算式結算！ ---
+    const num1 = player.selectedFirstTarget.num;
+    const num2 = hitTarget.num;
+    const product = num1 * num2;
+    player.totalAttempts++;
+
+    if (product === player.targetProduct) {
+        // ✅ 答對了！
+        sound.playCorrect();
+        player.combo++;
+        player.correctCount++;
+        const bonus = (player.combo - 1) * 2; // 連勝額外加分
+        const pointsEarned = 10 + bonus;
+        player.score += pointsEarned;
+
+        // 盛大水花慶祝粒子
+        spawnSplashParticles(hitTarget.x, hitTarget.y, '#4ade80', 35);
+        spawnSplashParticles(player.selectedFirstTarget.x, player.selectedFirstTarget.y, '#facc15', 25);
+
+        const msg = bonus > 0
+            ? `🎉 ${num1} × ${num2} = ${product} (+${pointsEarned}分!)`
+            : `⭕ ${num1} × ${num2} = ${product} (+10分)`;
+        spawnFloatingText(
+            (player.selectedFirstTarget.x + hitTarget.x) / 2,
+            Math.min(player.selectedFirstTarget.y, hitTarget.y) - 30,
+            msg,
+            '#4ade80',
+            34
+        );
+
+        updatePlayerFormulaUI(player);
+
+        // 根據對戰模式刷新下一題
+        if (config.mode === 'shared') {
+            // 共同搶答模式：刷新全場新目標，雙方同步進入下一題
+            const nextProd = generateNewProduct(gameState.sharedTarget);
+            gameState.sharedTarget = nextProd;
+            updateSharedTargetUI();
+            spawnTargetsForPlayer(p1, nextProd);
+            spawnTargetsForPlayer(p2, nextProd);
+        } else {
+            // 各自獨立出題模式：只刷新該玩家的題目
+            const nextProd = generateNewProduct(player.targetProduct);
+            spawnTargetsForPlayer(player, nextProd);
+            updateIndieTargetsUI();
+        }
+
+    } else {
+        // ❌ 答錯了！
+        sound.playWrong();
+        player.combo = 0;
+        hitTarget.shakeUntil = now + 700;
+        player.selectedFirstTarget.shakeUntil = now + 700;
+        player.cooldownUntil = now + 900; // 短暫 0.9 秒冷卻
+
+        spawnFloatingText(
+            hitTarget.x,
+            hitTarget.y - 35,
+            `❌ ${num1} × ${num2} = ${product}`,
+            '#f87171',
+            30
+        );
+
+        // 重置選取狀態
+        player.selectedFirstTarget.selected = false;
+        player.selectedFirstTarget = null;
+        updatePlayerFormulaUI(player);
+    }
+}
+
+// 粒子與飄浮文字生成
+function spawnSplashParticles(x, y, color, count) {
+    for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 2 + Math.random() * 7;
+        gameState.particles.push({
+            x,
+            y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 2,
+            radius: 4 + Math.random() * 6,
+            color,
+            alpha: 1,
+            gravity: 0.25
+        });
+    }
+}
+
+function spawnFloatingText(x, y, text, color, size = 28) {
+    gameState.floatingTexts.push({
+        x,
+        y,
+        vy: -1.6,
+        text,
+        color,
+        size,
+        alpha: 1.0,
+        life: 65
+    });
+}
+
+// ==================== 6. 畫面繪製 (夏日海灘與卡通水槍) ====================
+function initClouds() {
+    gameState.clouds = [];
+    for (let i = 0; i < 6; i++) {
+        gameState.clouds.push({
+            x: Math.random() * width,
+            y: 40 + Math.random() * (height * 0.22),
+            scale: 0.6 + Math.random() * 0.6,
+            speed: 0.15 + Math.random() * 0.25
+        });
+    }
+}
+
+function drawBackground() {
+    // 1. 晴朗夏日漸層天空
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, height * 0.65);
+    skyGrad.addColorStop(0, '#0ea5e9');
+    skyGrad.addColorStop(0.6, '#7dd3fc');
+    skyGrad.addColorStop(1, '#e0f2fe');
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, width, height);
+
+    // 2. 右上角微笑太陽與光芒
+    const sunX = width * 0.5;
+    const sunY = height * 0.14;
+    ctx.save();
+    ctx.translate(sunX, sunY);
+    ctx.rotate(gameState.sunAngle);
+    ctx.fillStyle = 'rgba(253, 224, 71, 0.22)';
+    for (let i = 0; i < 12; i++) {
+        ctx.rotate(Math.PI / 6);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(-18, -140);
+        ctx.lineTo(18, -140);
+        ctx.closePath();
+        ctx.fill();
+    }
+    ctx.restore();
+
+    // 3. 飄浮白雲
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    gameState.clouds.forEach(c => {
+        ctx.save();
+        ctx.translate(c.x, c.y);
+        ctx.scale(c.scale, c.scale);
+        ctx.beginPath();
+        ctx.arc(0, 0, 32, 0, Math.PI * 2);
+        ctx.arc(28, -10, 38, 0, Math.PI * 2);
+        ctx.arc(62, 0, 30, 0, Math.PI * 2);
+        ctx.arc(30, 12, 30, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    });
+
+    // 4. 蔚藍海浪波紋
+    const seaTop = height * 0.58;
+    const seaGrad = ctx.createLinearGradient(0, seaTop, 0, height * 0.86);
+    seaGrad.addColorStop(0, '#0284c7');
+    seaGrad.addColorStop(1, '#06b6d4');
+    ctx.fillStyle = seaGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, seaTop);
+    for (let x = 0; x <= width; x += 40) {
+        const y = seaTop + Math.sin(x * 0.015 + gameState.waveOffset) * 10;
+        ctx.lineTo(x, y);
+    }
+    ctx.lineTo(width, height);
+    ctx.lineTo(0, height);
+    ctx.closePath();
+    ctx.fill();
+
+    // 白色浪花線條
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    for (let x = 0; x <= width; x += 30) {
+        const y = seaTop + 28 + Math.sin(x * 0.02 - gameState.waveOffset * 1.3) * 7;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    // 5. 金黃沙灘前景
+    const sandTop = height * 0.82;
+    const sandGrad = ctx.createLinearGradient(0, sandTop, 0, height);
+    sandGrad.addColorStop(0, '#fde047');
+    sandGrad.addColorStop(0.3, '#facc15');
+    sandGrad.addColorStop(1, '#eab308');
+    ctx.fillStyle = sandGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, sandTop);
+    ctx.quadraticCurveTo(width * 0.25, sandTop - 18, width * 0.5, sandTop);
+    ctx.quadraticCurveTo(width * 0.75, sandTop + 18, width, sandTop);
+    ctx.lineTo(width, height);
+    ctx.lineTo(0, height);
+    ctx.closePath();
+    ctx.fill();
+
+    // 6. 中央沙灘排球網 / 水花分隔線
+    const midX = width / 2;
+    // 網柱
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(midX - 5, height * 0.24, 10, height * 0.68);
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(midX - 5, height * 0.24, 10, height * 0.68);
+
+    // 虛線水花分隔帶
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([12, 12]);
+    ctx.beginPath();
+    ctx.moveTo(midX, height * 0.24);
+    ctx.lineTo(midX, height * 0.92);
+    ctx.stroke();
+    ctx.restore();
+
+    // 排球網頂部彩旗
+    const flagColors = ['#38bdf8', '#fb7185', '#facc15', '#4ade80'];
+    for (let i = 0; i < 6; i++) {
+        const fy = height * 0.26 + i * 24;
+        ctx.fillStyle = flagColors[i % flagColors.length];
+        ctx.beginPath();
+        ctx.arc(midX, fy, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+    }
+}
+
+// 繪製各種卡通漂浮靶子 (水球 / 橡皮鴨 / 游泳圈 / 海灘球)
+function drawTarget(t, now, isKeyboardAimed, teamColor) {
+    ctx.save();
+
+    // 搖晃效果 (答錯時)
+    let shakeX = 0;
+    if (now < t.shakeUntil) {
+        shakeX = Math.sin(now * 0.08) * 10;
+    }
+
+    const bobY = Math.sin(now * 0.004 + t.bobOffset) * 6;
+    ctx.translate(t.x + shakeX, t.y + bobY);
+    ctx.scale(t.scale, t.scale);
+
+    const r = t.radius;
+
+    // 若為鍵盤準星鎖定，繪製旋轉瞄準框
+    if (isKeyboardAimed) {
+        ctx.save();
+        ctx.rotate(now * 0.003);
+        ctx.strokeStyle = teamColor;
+        ctx.lineWidth = 4;
+        ctx.setLineDash([10, 6]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 12, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    // 若已被選為第一個因數，繪製金色發光外圈
+    if (t.selected) {
+        ctx.save();
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 8, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    // 依造型類型繪製卡通靶子
+    if (t.type === 'balloon') {
+        // 彩色水球
+        ctx.fillStyle = t.color;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+
+        // 水球頂部綁結
+        ctx.fillStyle = t.color;
+        ctx.beginPath();
+        ctx.moveTo(-7, -r);
+        ctx.lineTo(7, -r);
+        ctx.lineTo(0, -r - 10);
+        ctx.closePath();
+        ctx.fill();
+
+        // 高光反光
+        ctx.fillStyle = 'rgba(255,255,255,0.45)';
+        ctx.beginPath();
+        ctx.ellipse(-r * 0.35, -r * 0.35, r * 0.22, r * 0.12, -Math.PI / 4, 0, Math.PI * 2);
+        ctx.fill();
+
+    } else if (t.type === 'duck') {
+        // 可愛黃色橡皮鴨浮標
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(0, 2, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#ca8a04';
+        ctx.stroke();
+
+        // 小鴨嘴巴裝飾
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.ellipse(0, -r + 4, 14, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+    } else if (t.type === 'ring') {
+        // 條紋游泳圈
+        ctx.fillStyle = t.color;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+
+        // 內圈白色圓底方便看清數字
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.68, 0, Math.PI * 2);
+        ctx.fill();
+
+    } else {
+        // 海灘球
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#38bdf8';
+        ctx.stroke();
+
+        // 彩色球瓣
+        ctx.fillStyle = t.color;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, r - 2, -0.4, 0.4);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, r - 2, Math.PI - 0.4, Math.PI + 0.4);
+        ctx.closePath();
+        ctx.fill();
+    }
+
+    // 繪製中央超大清晰數字 (白色外框 + 深色字體確保遠距離清晰)
+    ctx.font = `900 ${Math.round(r * 1.15)}px 'Fredoka One', 'Noto Sans TC', sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = '#ffffff';
+    ctx.strokeText(t.num, 0, 2);
+
+    ctx.fillStyle = t.selected ? '#b45309' : '#0f172a';
+    ctx.fillText(t.num, 0, 2);
+
+    ctx.restore();
+}
+
+// 繪製精緻卡通水槍
+function drawWaterGun(player) {
+    ctx.save();
+    ctx.translate(player.gunX, player.gunY);
+
+    // 水槍底座圓盤
+    ctx.fillStyle = player.id === 1 ? '#0369a1' : '#be123c';
+    ctx.beginPath();
+    ctx.arc(0, 12, 34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+
+    // 旋轉槍身朝向瞄準方向
+    ctx.rotate(player.gunAngle);
+    // 後座力位移
+    ctx.translate(-player.gunRecoil, 0);
+
+    const primaryColor = player.id === 1 ? '#0284c7' : '#e11d48';
+    const secondaryColor = player.id === 1 ? '#38bdf8' : '#fb7185';
+    const tankColor = '#facc15';
+
+    // 儲水罐 (上方透明黃色水箱)
+    ctx.fillStyle = tankColor;
+    ctx.beginPath();
+    ctx.roundRect(-22, -32, 46, 22, 11);
+    ctx.fill();
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+
+    // 槍身主體
+    ctx.fillStyle = primaryColor;
+    ctx.beginPath();
+    ctx.roundRect(-25, -14, 72, 28, 12);
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+
+    // 槍身亮面條紋
+    ctx.fillStyle = secondaryColor;
+    ctx.beginPath();
+    ctx.roundRect(-15, -6, 52, 10, 5);
+    ctx.fill();
+
+    // 噴水槍口
+    ctx.fillStyle = '#f97316';
+    ctx.beginPath();
+    ctx.roundRect(45, -10, 16, 20, 5);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.restore();
+}
+
+// ==================== 7. 遊戲主迴圈 (Update & Render) ====================
+function update() {
+    const now = performance.now();
+
+    // 更新雲朵與海浪動畫
+    gameState.waveOffset += 0.035;
+    gameState.sunAngle += 0.004;
+    gameState.clouds.forEach(c => {
+        c.x += c.speed;
+        if (c.x > width + 100) c.x = -120;
+    });
+
+    if (!gameState.isPlaying) return;
+
+    // 處理雙人鍵盤連續移動準星 (備用操作)
+    handleKeyboardAiming();
+
+    // 更新雙方玩家的水槍後座力與目標靶物理移動
+    [p1, p2].forEach(player => {
+        if (player.gunRecoil > 0) {
+            player.gunRecoil = Math.max(0, player.gunRecoil - 1.8);
+        }
+
+        const halfW = width / 2;
+        const margin = 48;
+        const minX = player.side === 'left' ? margin : halfW + margin;
+        const maxX = player.side === 'left' ? halfW - margin : width - margin;
+        const minY = Math.max(170, height * 0.24);
+        const maxY = height - Math.max(145, height * 0.22);
+
+        player.targets.forEach(t => {
+            // 彈出進場動畫
+            if (t.scale < 1) {
+                t.scale = Math.min(1, t.scale + 0.08);
+            }
+
+            t.x += t.vx;
+            t.y += t.vy;
+
+            // 邊界反彈
+            if (t.x - t.radius < minX) {
+                t.x = minX + t.radius;
+                t.vx = Math.abs(t.vx);
+            } else if (t.x + t.radius > maxX) {
+                t.x = maxX - t.radius;
+                t.vx = -Math.abs(t.vx);
+            }
+
+            if (t.y - t.radius < minY) {
+                t.y = minY + t.radius;
+                t.vy = Math.abs(t.vy);
+            } else if (t.y + t.radius > maxY) {
+                t.y = maxY - t.radius;
+                t.vy = -Math.abs(t.vy);
+            }
+        });
+    });
+
+    // 更新高壓水柱特效
+    for (let i = gameState.waterStreams.length - 1; i >= 0; i--) {
+        const ws = gameState.waterStreams[i];
+        ws.alpha -= 0.08;
+        ws.width *= 0.94;
+        if (ws.alpha <= 0) {
+            gameState.waterStreams.splice(i, 1);
+        }
+    }
+
+    // 更新水花粒子
+    for (let i = gameState.particles.length - 1; i >= 0; i--) {
+        const pt = gameState.particles[i];
+        pt.x += pt.vx;
+        pt.y += pt.vy;
+        pt.vy += pt.gravity;
+        pt.alpha -= 0.025;
+        if (pt.alpha <= 0) {
+            gameState.particles.splice(i, 1);
+        }
+    }
+
+    // 更新飄浮文字
+    for (let i = gameState.floatingTexts.length - 1; i >= 0; i--) {
+        const ft = gameState.floatingTexts[i];
+        ft.y += ft.vy;
+        ft.life--;
+        if (ft.life < 20) {
+            ft.alpha = ft.life / 20;
+        }
+        if (ft.life <= 0) {
+            gameState.floatingTexts.splice(i, 1);
+        }
+    }
+}
+
+function render() {
+    const now = performance.now();
+    ctx.clearRect(0, 0, width, height);
+
+    // 1. 背景與海浪沙灘
+    drawBackground();
+
+    if (gameState.isPlaying) {
+        // 2. 繪製雙方漂浮目標靶
+        p1.targets.forEach((t, idx) => {
+            const isAimed = (keysPressed['KeyA'] || keysPressed['KeyD']) && p1.aimIndex === idx;
+            drawTarget(t, now, isAimed, '#0284c7');
+        });
+
+        p2.targets.forEach((t, idx) => {
+            const isAimed = (keysPressed['ArrowLeft'] || keysPressed['ArrowRight']) && p2.aimIndex === idx;
+            drawTarget(t, now, isAimed, '#e11d48');
+        });
+
+        // 3. 繪製高壓水柱特效
+        gameState.waterStreams.forEach(ws => {
+            ctx.save();
+            ctx.globalAlpha = ws.alpha;
+            ctx.lineCap = 'round';
+
+            // 外層水波光暈
+            ctx.strokeStyle = ws.color;
+            ctx.lineWidth = ws.width;
+            ctx.beginPath();
+            ctx.moveTo(ws.startX, ws.startY);
+            ctx.lineTo(ws.endX, ws.endY);
+            ctx.stroke();
+
+            // 內層高壓白水柱
+            ctx.strokeStyle = ws.coreColor;
+            ctx.lineWidth = ws.width * 0.45;
+            ctx.beginPath();
+            ctx.moveTo(ws.startX, ws.startY);
+            ctx.lineTo(ws.endX, ws.endY);
+            ctx.stroke();
+            ctx.restore();
+        });
+
+        // 4. 繪製雙方卡通水槍
+        drawWaterGun(p1);
+        drawWaterGun(p2);
+
+        // 5. 繪製水花粒子
+        gameState.particles.forEach(pt => {
+            ctx.save();
+            ctx.globalAlpha = pt.alpha;
+            ctx.fillStyle = pt.color;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, pt.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        });
+
+        // 6. 繪製飄浮算式與得分文字
+        gameState.floatingTexts.forEach(ft => {
+            ctx.save();
+            ctx.globalAlpha = ft.alpha;
+            ctx.font = `900 ${ft.size}px 'Noto Sans TC', sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.lineWidth = 6;
+            ctx.strokeStyle = '#0f172a';
+            ctx.strokeText(ft.text, ft.x, ft.y);
+            ctx.fillStyle = ft.color;
+            ctx.fillText(ft.text, ft.x, ft.y);
+            ctx.restore();
+        });
+    }
+}
+
+function gameLoop() {
+    update();
+    render();
+    requestAnimationFrame(gameLoop);
+}
+
+// ==================== 8. 大螢幕多點觸控、滑鼠與鍵盤事件 ====================
+function handlePointerInput(clientX, clientY) {
+    if (!gameState.isPlaying) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+
+    // 判斷點擊在左半邊 (玩家1) 或右半邊 (玩家2)
+    if (x < width / 2) {
+        fireWaterGun(p1, x, y);
+    } else {
+        fireWaterGun(p2, x, y);
+    }
+}
+
+// 支援大螢幕 Multi-touch 多點同時拍打
+canvas.addEventListener('touchstart', (e) => {
+    if (!gameState.isPlaying) return;
+    e.preventDefault();
+    for (let i = 0; i < e.changedTouches.length; i++) {
+        const touch = e.changedTouches[i];
+        handlePointerInput(touch.clientX, touch.clientY);
+    }
+}, { passive: false });
+
+// 支援滑鼠點擊 (單人測試或互動白板單點模式)
+canvas.addEventListener('mousedown', (e) => {
+    if (!gameState.isPlaying) return;
+    handlePointerInput(e.clientX, e.clientY);
+});
+
+// 雙人鍵盤操作支援 (A/D/W 與 ←/→/↑)
+let lastKeySwitchTimeP1 = 0;
+let lastKeySwitchTimeP2 = 0;
+
+function handleKeyboardAiming() {
+    const now = performance.now();
+    // 玩家 1 鍵盤切換目標
+    if (now - lastKeySwitchTimeP1 > 180 && p1.targets.length > 0) {
+        if (keysPressed['KeyA']) {
+            p1.aimIndex = (p1.aimIndex - 1 + p1.targets.length) % p1.targets.length;
+            const t = p1.targets[p1.aimIndex];
+            p1.gunAngle = Math.atan2(t.y - p1.gunY, t.x - p1.gunX);
+            lastKeySwitchTimeP1 = now;
+        } else if (keysPressed['KeyD']) {
+            p1.aimIndex = (p1.aimIndex + 1) % p1.targets.length;
+            const t = p1.targets[p1.aimIndex];
+            p1.gunAngle = Math.atan2(t.y - p1.gunY, t.x - p1.gunX);
+            lastKeySwitchTimeP1 = now;
+        }
+    }
+
+    // 玩家 2 鍵盤切換目標
+    if (now - lastKeySwitchTimeP2 > 180 && p2.targets.length > 0) {
+        if (keysPressed['ArrowLeft']) {
+            p2.aimIndex = (p2.aimIndex - 1 + p2.targets.length) % p2.targets.length;
+            const t = p2.targets[p2.aimIndex];
+            p2.gunAngle = Math.atan2(t.y - p2.gunY, t.x - p2.gunX);
+            lastKeySwitchTimeP2 = now;
+        } else if (keysPressed['ArrowRight']) {
+            p2.aimIndex = (p2.aimIndex + 1) % p2.targets.length;
+            const t = p2.targets[p2.aimIndex];
+            p2.gunAngle = Math.atan2(t.y - p2.gunY, t.x - p2.gunX);
+            lastKeySwitchTimeP2 = now;
+        }
+    }
+}
+
+window.addEventListener('keydown', (e) => {
+    keysPressed[e.code] = true;
+    if (!gameState.isPlaying) return;
+
+    // 玩家 1 發射 (W 鍵)
+    if (e.code === 'KeyW' && p1.targets.length > 0) {
+        const target = p1.targets[p1.aimIndex];
+        fireWaterGun(p1, target.x, target.y);
+    }
+    // 玩家 2 發射 (↑ 鍵)
+    if (e.code === 'ArrowUp' && p2.targets.length > 0) {
+        const target = p2.targets[p2.aimIndex];
+        fireWaterGun(p2, target.x, target.y);
+    }
+});
+
+window.addEventListener('keyup', (e) => {
+    keysPressed[e.code] = false;
+});
+
+// ==================== 9. 遊戲流程控制 (開始 / 計時 / 結算 / 視窗自適應) ====================
+function resizeCanvas() {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = width;
+    canvas.height = height;
+
+    // 更新水槍位置 (左右下方中央)
+    p1.gunX = width * 0.25;
+    p1.gunY = height - 55;
+    p2.gunX = width * 0.75;
+    p2.gunY = height - 55;
+}
+
+window.addEventListener('resize', resizeCanvas);
+
+function startGame() {
+    sound.init();
+    resizeCanvas();
+
+    // 重置玩家數據
+    p1 = createPlayerState(1, 'left');
+    p2 = createPlayerState(2, 'right');
+    resizeCanvas();
+
+    gameState.particles = [];
+    gameState.waterStreams = [];
+    gameState.floatingTexts = [];
+    gameState.timeLeft = config.duration;
+    gameState.isPlaying = true;
+
+    // 切換介面顯示
+    document.getElementById('startScreen').classList.add('hidden');
+    document.getElementById('endScreen').classList.add('hidden');
+    document.getElementById('gameHUD').classList.remove('hidden');
+    document.getElementById('bottomHint').classList.remove('hidden');
+    document.getElementById('timerDisplay').textContent = gameState.timeLeft;
+
+    // 依對戰模式設定 UI 與出題
+    if (config.mode === 'shared') {
+        document.getElementById('sharedTargetBoard').classList.remove('hidden');
+        document.getElementById('indieModeBadge').classList.add('hidden');
+        document.getElementById('indieTargetsOverlay').classList.add('hidden');
+
+        const initialProduct = generateNewProduct();
+        gameState.sharedTarget = initialProduct;
+        updateSharedTargetUI();
+        spawnTargetsForPlayer(p1, initialProduct);
+        spawnTargetsForPlayer(p2, initialProduct);
+    } else {
+        document.getElementById('sharedTargetBoard').classList.add('hidden');
+        document.getElementById('indieModeBadge').classList.remove('hidden');
+        document.getElementById('indieTargetsOverlay').classList.remove('hidden');
+
+        const prod1 = generateNewProduct();
+        const prod2 = generateNewProduct(prod1);
+        spawnTargetsForPlayer(p1, prod1);
+        spawnTargetsForPlayer(p2, prod2);
+        updateIndieTargetsUI();
+    }
+
+    // 啟動倒數計時器
+    if (gameState.timerInterval) clearInterval(gameState.timerInterval);
+    gameState.timerInterval = setInterval(() => {
+        gameState.timeLeft--;
+        const timerEl = document.getElementById('timerDisplay');
+        timerEl.textContent = gameState.timeLeft;
+
+        // 最後 10 秒變紅色提醒
+        if (gameState.timeLeft <= 10) {
+            timerEl.classList.remove('text-amber-400');
+            timerEl.classList.add('text-rose-400', 'animate-ping');
+            setTimeout(() => timerEl.classList.remove('animate-ping'), 400);
+        } else {
+            timerEl.classList.add('text-amber-400');
+            timerEl.classList.remove('text-rose-400');
+        }
+
+        if (gameState.timeLeft <= 0) {
+            endGame();
+        }
+    }, 1000);
+}
+
+function endGame() {
+    gameState.isPlaying = false;
+    clearInterval(gameState.timerInterval);
+    sound.playWhistle();
+
+    // 隱藏遊戲 HUD
+    document.getElementById('gameHUD').classList.add('hidden');
+    document.getElementById('bottomHint').classList.add('hidden');
+    document.getElementById('indieTargetsOverlay').classList.add('hidden');
+
+    // 計算統計數據
+    const p1Acc = p1.totalAttempts > 0 ? Math.round((p1.correctCount / p1.totalAttempts) * 100) : 0;
+    const p2Acc = p2.totalAttempts > 0 ? Math.round((p2.correctCount / p2.totalAttempts) * 100) : 0;
+
+    document.getElementById('endP1Score').textContent = p1.score;
+    document.getElementById('endP1Correct').textContent = p1.correctCount;
+    document.getElementById('endP1Acc').textContent = `${p1Acc}%`;
+
+    document.getElementById('endP2Score').textContent = p2.score;
+    document.getElementById('endP2Correct').textContent = p2.correctCount;
+    document.getElementById('endP2Acc').textContent = `${p2Acc}%`;
+
+    const titleEl = document.getElementById('winnerTitle');
+    const subEl = document.getElementById('winnerSubtitle');
+    const p1Card = document.getElementById('p1ResultCard');
+    const p2Card = document.getElementById('p2ResultCard');
+
+    p1Card.classList.remove('ring-8', 'ring-amber-400');
+    p2Card.classList.remove('ring-8', 'ring-amber-400');
+
+    if (p1.score > p2.score) {
+        titleEl.textContent = '🔵 藍隊神射手水槍王獲勝！';
+        titleEl.className = 'text-3xl sm:text-5xl font-black text-sky-600 drop-shadow mb-1';
+        subEl.textContent = '藍隊反應神速，完美制霸九九乘法沙灘！';
+        p1Card.classList.add('ring-8', 'ring-amber-400');
+    } else if (p2.score > p1.score) {
+        titleEl.textContent = '🔴 紅隊神射手水槍王獲勝！';
+        titleEl.className = 'text-3xl sm:text-5xl font-black text-rose-600 drop-shadow mb-1';
+        subEl.textContent = '紅隊百發百中，奪下最強水槍冠軍獎盃！';
+        p2Card.classList.add('ring-8', 'ring-amber-400');
+    } else {
+        titleEl.textContent = '🤝 雙方平手！並列水槍王！';
+        titleEl.className = 'text-3xl sm:text-5xl font-black text-amber-600 drop-shadow mb-1';
+        subEl.textContent = '勢均力敵的精彩對決，再來一場分高下吧！';
+        p1Card.classList.add('ring-8', 'ring-amber-400');
+        p2Card.classList.add('ring-8', 'ring-amber-400');
+    }
+
+    document.getElementById('endScreen').classList.remove('hidden');
+}
+
+// ==================== 10. 設定面板與按鈕事件綁定 ====================
+function setupOptionGroup(containerId, dataAttr, configKey, parser = (v) => v) {
+    const container = document.getElementById(containerId);
+    const buttons = container.querySelectorAll('button');
+    buttons.forEach(btn => {
+        btn.addEventListener('click', () => {
+            buttons.forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            config[configKey] = parser(btn.getAttribute(dataAttr));
+        });
+    });
+}
+
+setupOptionGroup('modeOptions', 'data-mode', 'mode');
+setupOptionGroup('rangeOptions', 'data-range', 'range');
+setupOptionGroup('timeOptions', 'data-time', 'duration', (v) => parseInt(v, 10));
+
+document.getElementById('startGameBtn').addEventListener('click', startGame);
+document.getElementById('playAgainBtn').addEventListener('click', startGame);
+
+document.getElementById('backToMenuBtn').addEventListener('click', () => {
+    document.getElementById('endScreen').classList.add('hidden');
+    document.getElementById('startScreen').classList.remove('hidden');
+});
+
+document.getElementById('quitBtn').addEventListener('click', () => {
+    endGame();
+});
+
+document.getElementById('soundToggleBtn').addEventListener('click', (e) => {
+    sound.enabled = !sound.enabled;
+    e.target.textContent = sound.enabled ? '🔊' : '🔇';
+});
+
+// 初始化啟動畫面背景動畫
+window.onload = function () {
+    resizeCanvas();
+    initClouds();
+    gameLoop();
+};
+</script>
+</body>
+</html>
